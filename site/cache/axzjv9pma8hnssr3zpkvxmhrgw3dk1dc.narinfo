@@ -1,0 +1,10 @@
+StorePath: /nix/store/axzjv9pma8hnssr3zpkvxmhrgw3dk1dc-eterna-sandbox-dummy.txt
+URL: nar/0rjwynwakr0fmw3qydkksq0wsb0ix7cq1cf0q472n82k8g1rcba5.nar.zst
+Compression: zstd
+FileHash: sha256:0rjwynwakr0fmw3qydkksq0wsb0ix7cq1cf0q472n82k8g1rcba5
+FileSize: 100
+NarHash: sha256:0rv3ci8npazxkgi8sfr6cd7x5kfw7bwvbv8nyhi03n30yrp9m182
+NarSize: 136
+References: 
+Sig: sandbox-cache-1:3/HQtL2kpX2HrZZbTH9wMx2hVS5GukNzy6fvDkbNSio+l++RNGxvQb6iwOJSuuNnz5oXi/9846I24LnlzCH6DQ==
+CA: text:sha256:0j107fzfh9v8dlil3g9b0bd7xc6wg0s8lwyqhxm309nghhbkn4g3
