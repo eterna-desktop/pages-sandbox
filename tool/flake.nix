@@ -1,5 +1,5 @@
 {
-  description = "eterna-catalog, the publishing tool the workflows run";
+  description = "eterna-catalog, the publishing tool the workflows run (a snapshot of Eterna's crates/eterna-catalog)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/b7c2ada94fe99c15b0dbcf4d11fd7850b957a436";
 
@@ -9,13 +9,6 @@
       pkgs = nixpkgs.legacyPackages.${system};
     in
     {
-      packages.${system}.default = pkgs.rustPlatform.buildRustPackage {
-        pname = "eterna-catalog";
-        version = "0.1.0";
-        src = ./eterna-catalog;
-        cargoLock.lockFile = ./eterna-catalog/Cargo.lock;
-        doCheck = false;
-        meta.mainProgram = "eterna-catalog";
-      };
+      packages.${system}.default = pkgs.callPackage ./eterna-catalog/package.nix { sdk = ./eterna-catalog; };
     };
 }

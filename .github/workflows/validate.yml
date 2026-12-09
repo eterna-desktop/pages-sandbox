@@ -1,0 +1,88 @@
+# Pull requests: check the submission files and report the plugins' permissions.
+# Runs on `pull_request` only: no secrets and no write access, also for forks. The report is
+# uploaded as the artifact `validate-report`; validate-comment.yml (workflow_run) posts it.
+name: validate
+
+on:
+  pull_request:
+    paths: ["plugins/**", "channels/**", "featured.json"]
+
+permissions: {}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - run: |
+          nix build ./tool -o "$RUNNER_TEMP/tool"
+          echo "$RUNNER_TEMP/tool/bin" >> "$GITHUB_PATH"
+      - name: Validate the submission files
+        run: eterna-catalog validate .
+      - name: Resolve profile
+        env:
+          PROFILE: ${{ vars.PROFILE }}
+        run: scripts/profile.sh
+      # The live catalog is what the permission diff compares against; none yet is fine.
+      - name: Fetch the live catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/live-site.sh "$RUNNER_TEMP/live" --catalog-only
+      # Builds with no token. A plugin in a private repository cannot be built here, so the
+      # permission report is skipped for it and the summary says so.
+      - name: Permission report
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set +e
+          ch=$CHANNEL
+          live="$RUNNER_TEMP/live/catalog/$ch.json"
+          if eterna-catalog build . --channel "$ch" --out "$RUNNER_TEMP/build" 2> "$RUNNER_TEMP/build.err"; then
+            {
+              echo "### Plugin permissions (channel \`$ch\`)"
+              jq -r '.entries[] | "- **\(.id)** \(.version): " + (if (.permissions|length)==0 then "no permissions" else (.permissions|join(", ")) end)' "$RUNNER_TEMP/build/record.json"
+              echo
+              echo "### Permission changes against the live catalog"
+              if [ -f "$live" ]; then
+                jq -r --slurpfile live "$live" '
+                  ($live[0].plugins | map({key: .id, value: .permissions}) | from_entries) as $old
+                  | .entries[]
+                  | . as $e
+                  | if ($old | has($e.id)) | not then "- **\($e.id)**: new plugin"
+                    else
+                      ($e.permissions - $old[$e.id]) as $added
+                      | ($old[$e.id] - $e.permissions) as $removed
+                      | if ($added | length) + ($removed | length) == 0 then empty
+                        else "- **\($e.id)**: "
+                          + ([ (if ($added | length) > 0 then "adds " + ($added | join(", ")) else empty end),
+                               (if ($removed | length) > 0 then "drops " + ($removed | join(", ")) else empty end) ] | join("; "))
+                        end
+                    end' "$RUNNER_TEMP/build/record.json" > "$RUNNER_TEMP/diff.md"
+                if [ -s "$RUNNER_TEMP/diff.md" ]; then cat "$RUNNER_TEMP/diff.md"; else echo "None."; fi
+              else
+                echo "No live catalog yet, so every plugin is new."
+              fi
+            } > "$RUNNER_TEMP/report.md"
+          else
+            printf '### Plugin permissions\nThe plugins could not be built without a token, so no permission report was made.\n' > "$RUNNER_TEMP/report.md"
+          fi
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/report.md" "$RUNNER_TEMP/out/report.md"
+          printf '%s\n' "$PR" > "$RUNNER_TEMP/out/pr"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validate-report
+          path: ${{ runner.temp }}/out
+          retention-days: 3
+          if-no-files-found: error

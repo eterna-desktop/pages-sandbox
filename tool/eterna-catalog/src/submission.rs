@@ -50,6 +50,11 @@ pub struct ChannelFile {
     /// The nixpkgs release channel the app index is trimmed from, for example `nixos-25.11`.
     #[serde(default, rename = "appsChannel")]
     pub apps_channel: Option<String>,
+    /// Flake inputs replaced in every plugin built for this channel (`--override-input`), for
+    /// example the plugin SDK: `eterna-sdk = "path:tool/eterna-catalog"`. A `path:` that is not
+    /// absolute is taken from the catalog repository's root.
+    #[serde(default)]
+    pub inputs: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug)]
@@ -110,6 +115,17 @@ impl CatalogRepo {
             submissions.push(s);
         }
         Ok(CatalogRepo { submissions, channels })
+    }
+
+    /// A real catalog (anything a workflow publishes) builds every plugin from its repository
+    /// at its commit. `flake` is for local sites and tests only, so it is refused here.
+    pub fn check_real(&self) -> Result<()> {
+        for s in &self.submissions {
+            if s.flake.is_some() {
+                return Err(sub_err(&s.id, "`flake` is for local sites and tests only; a published catalog builds `repo` at `rev`"));
+            }
+        }
+        Ok(())
     }
 
     pub fn channel(&self, name: &str) -> Option<&ChannelFile> {

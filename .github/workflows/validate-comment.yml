@@ -1,0 +1,45 @@
+# Posts validate.yml's permission report on the pull request, also for pull requests from forks
+# (whose own run has a read-only token). Runs in this repository's context with only
+# `pull-requests: write`; it checks out nothing and runs no pull-request code. The artifact is
+# untrusted data: the pull-request number must be digits and that pull request's head must be
+# the commit validate.yml ran on, and the report is posted as a file, never evaluated.
+name: validate-comment
+
+on:
+  workflow_run:
+    workflows: [validate]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: validate-report
+          path: report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+          pr=$(head -c 16 report/pr | tr -d '\n')
+          [[ $pr =~ ^[0-9]+$ ]] || { echo "the artifact's pull request number is not a number" >&2; exit 1; }
+          head=$(gh pr view "$pr" -R "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+          [ "$head" = "$HEAD_SHA" ] || { echo "pull request $pr is not at the commit validate ran on; not commenting" >&2; exit 1; }
+          [ "$(wc -c < report/report.md)" -le 60000 ] || { echo "report too large" >&2; exit 1; }
+          if [ "$CONCLUSION" != success ]; then
+            printf '\n_validate did not pass (%s); see the run for the reason._\n' "$CONCLUSION" >> report/report.md
+          fi
+          gh pr comment "$pr" -R "$GITHUB_REPOSITORY" --body-file report/report.md

@@ -47,7 +47,13 @@ enum Command {
         repo: PathBuf,
         #[arg(long)]
         manifest_dir: Option<PathBuf>,
+        /// Accept `flake` in a submission (local sites and tests). Never set in a workflow.
+        #[arg(long)]
+        allow_local: bool,
     },
+    /// Check a plugin directory's eterna-plugin.json and the files it names (what
+    /// mkEternaPlugin runs at build time). Prints every problem with its field.
+    CheckPlugin { dir: PathBuf },
     /// Build every submission of a channel with Nix and write <out>/record.json and the
     /// closures as an uncompressed file:// cache in <out>/closures.
     Build {
@@ -149,8 +155,20 @@ fn run(cli: Cli) -> Result<()> {
             std::fs::write(&sig_path, sign::sign(&bytes, &key))?;
             println!("wrote {}", PathBuf::from(sig_path).display());
         }
-        Command::Validate { repo, manifest_dir } => {
+        Command::CheckPlugin { dir } => match eterna_catalog::manifest::check_dir(&dir) {
+            Ok(c) => println!("ok: {} {} (api {})", c.id, c.version, c.api_version),
+            Err(problems) => {
+                for p in &problems {
+                    eprintln!("{}: {p}", dir.join("eterna-plugin.json").display());
+                }
+                return Err(Error::Submission(format!("{} problem(s) in the manifest", problems.len())));
+            }
+        },
+        Command::Validate { repo, manifest_dir, allow_local } => {
             let cat = CatalogRepo::load(&repo)?;
+            if !allow_local {
+                cat.check_real()?;
+            }
             if let Some(dir) = manifest_dir {
                 for s in &cat.submissions {
                     let path = dir.join(format!("{}.json", s.id));

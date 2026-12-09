@@ -11,6 +11,14 @@ path = "src/lib.rs"
 name = "eterna-catalog"
 path = "src/main.rs"
 
+[[bin]]
+name = "eterna-store"
+path = "src/bin/eterna-store.rs"
+
+[[bin]]
+name = "eterna-plugin"
+path = "src/bin/eterna-plugin.rs"
+
 [dependencies]
 base64 = "0.22"
 brotli = "8"

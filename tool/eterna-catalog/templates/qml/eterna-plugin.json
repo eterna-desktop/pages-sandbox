@@ -1,0 +1,16 @@
+{
+  "id": "@ID@",
+  "name": "@NAME@",
+  "version": "0.1.0",
+  "apiVersion": 3,
+  "runtime": "qml",
+  "icon": "plugin",
+  "summary": "@NAME@, an Eterna plugin.",
+  "author": "@AUTHOR@",
+  "category": "workflow",
+  "requires": { "eterna": ">=0.1" },
+  "permissions": {},
+  "surfaces": {
+    "companion": { "label": "@NAME@", "icon": "plugin", "entry": "ui/Companion.qml", "position": 50 }
+  }
+}

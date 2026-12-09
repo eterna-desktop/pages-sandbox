@@ -1,0 +1,10 @@
+[package]
+name = "@CRATE@"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "@CRATE@"
+path = "src/main.rs"
+
+[dependencies]

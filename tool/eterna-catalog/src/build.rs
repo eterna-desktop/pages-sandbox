@@ -57,8 +57,23 @@ fn run(cmd: &mut Command) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// `path:<relative>` is taken from the catalog repository's root; anything else is kept.
+fn resolve_input(repo: &Path, url: &str) -> Result<String> {
+    match url.strip_prefix("path:") {
+        Some(rel) if !rel.starts_with('/') => {
+            let abs = std::fs::canonicalize(repo.join(rel)).map_err(|e| Error::Submission(format!("input `{url}`: {e}")))?;
+            Ok(format!("path:{}", abs.display()))
+        }
+        _ => Ok(url.to_string()),
+    }
+}
+
 fn listing_for(manifest: &Manifest, plugin_dir: &Path) -> Result<Map<String, Value>> {
     let mut listing = Map::new();
+    // What each permission is for, as the manifest says it: the store shows these.
+    if let Some(Value::Object(p)) = manifest.raw.get("permissions") {
+        listing.insert("permissionReasons".into(), Value::Object(p.clone()));
+    }
     for k in ["name", "summary", "description", "category", "keywords", "icon", "author", "license", "repository"] {
         if let Some(v) = manifest.raw.get(k) {
             listing.insert(k.to_string(), v.clone());
@@ -96,8 +111,13 @@ pub fn build(repo: &Path, channel: &str, out: &Path, previous: Option<&Catalog>)
         };
         let mut cmd = Command::new("nix");
         cmd.args(["--extra-experimental-features", "nix-command flakes", "build", "--no-link", "--print-out-paths"]);
-        if let (Some(np), None) = (&ch.nixpkgs, &sub.flake) {
-            cmd.args(["--override-input", "nixpkgs", np]);
+        if sub.flake.is_none() {
+            if let Some(np) = &ch.nixpkgs {
+                cmd.args(["--override-input", "nixpkgs", np]);
+            }
+            for (name, url) in &ch.inputs {
+                cmd.args(["--override-input", name, &resolve_input(repo, url)?]);
+            }
         }
         cmd.arg(&flake);
         let printed = run(&mut cmd)?;

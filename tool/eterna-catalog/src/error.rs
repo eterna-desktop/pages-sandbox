@@ -33,6 +33,8 @@ pub enum Error {
     Submission(String),
     /// Size cap exceeded.
     TooLarge { bytes: u64, max: u64 },
+    /// A download failed (no answer, an HTTP error); the opposite of an answer that was refused.
+    Network(String),
     /// A subprocess (`nix`) failed.
     Command(String),
     Io(std::io::Error),
@@ -67,6 +69,7 @@ impl fmt::Display for Error {
             Error::Mismatch(m) => write!(f, "mismatch: {m}"),
             Error::Submission(m) => write!(f, "bad submission: {m}"),
             Error::TooLarge { bytes, max } => write!(f, "{bytes} bytes exceeds the cap of {max}"),
+            Error::Network(m) => write!(f, "network: {m}"),
             Error::Command(m) => write!(f, "command failed: {m}"),
             Error::Io(e) => write!(f, "io: {e}"),
         }

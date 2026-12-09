@@ -194,6 +194,14 @@ impl Catalog {
 }
 
 impl CatalogEntry {
+    pub fn tier_name(&self) -> &'static str {
+        match self.tier {
+            Tier::Core => "core",
+            Tier::Official => "official",
+            Tier::Community => "community",
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         if !valid_plugin_id(&self.id) {
             return Err(Error::field("id", format!("`{}` is not a valid plugin id", self.id)));
