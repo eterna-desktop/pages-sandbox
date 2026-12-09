@@ -1,7 +1,7 @@
 {
   "id": "eterna.example",
   "name": "Sandbox example",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "apiVersion": 3,
   "runtime": "qml",
   "author": "Sandbox",
@@ -15,9 +15,7 @@
   "requires": {
     "eterna": ">=1.0"
   },
-  "permissions": {
-    "network": "A sandbox test of the permission report"
-  },
+  "permissions": {},
   "app": {
     "id": "sandbox.Example",
     "entry": "qml/Main.qml"

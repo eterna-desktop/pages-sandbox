@@ -1,5 +1,5 @@
 id = "eterna.example"
 repo = "eterna-desktop/pages-sandbox"
-rev = "a64b13cee40a90fe60609ad6fd470b6b80cfd1ca"
+rev = "dc298226d14d84cd3e9343faa5a056a32d687fd6"
 tier = "official"
 channels = ["stable"]
