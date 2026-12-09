@@ -1,0 +1,16 @@
+{
+  "id": "eterna.example",
+  "name": "Sandbox example",
+  "version": "0.1.0",
+  "apiVersion": 3,
+  "runtime": "qml",
+  "author": "Sandbox",
+  "license": "Apache-2.0",
+  "summary": "A dummy plugin that exists only to prove the sandbox pipeline.",
+  "description": ["Does nothing."],
+  "category": "workflow",
+  "keywords": "sandbox dummy",
+  "requires": { "eterna": ">=1.0" },
+  "permissions": {},
+  "app": { "id": "sandbox.Example", "entry": "qml/Main.qml" }
+}
