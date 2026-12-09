@@ -221,7 +221,7 @@ impl<F: Fetch> Store<F> {
         if stale {
             return Err(Error::Expired { expires: cat.expires });
         }
-        cat.plugins.into_iter().find(|e| e.id == id).ok_or_else(|| Error::Submission(format!("`{id}` is not in the catalog")))
+        cat.plugins.into_iter().find(|e| e.id == id).ok_or_else(|| Error::Request(format!("`{id}` is not in the catalog")))
     }
 }
 
@@ -723,7 +723,7 @@ pub fn rollback_plugin(id: &str, profile: &Path, progress: &mut dyn FnMut(Progre
     let prev = hist
         .get(id)
         .and_then(|l| l.last().cloned())
-        .ok_or_else(|| Error::Submission(format!("`{id}` has no earlier version to go back to")))?;
+        .ok_or_else(|| Error::Request(format!("`{id}` has no earlier version to go back to")))?;
     put(id, &prev, profile, false, progress)?;
     if let Some(l) = hist.get_mut(id) {
         l.pop();
@@ -738,7 +738,7 @@ pub fn rollback_plugin(id: &str, profile: &Path, progress: &mut dyn FnMut(Progre
 /// Remove plugin `id` from the profile. Core plugins are not in this profile and cannot be.
 pub fn uninstall(id: &str, profile: &Path) -> Result<()> {
     let Some((name, _)) = installed_element(profile, id)? else {
-        return Err(Error::Submission(format!("`{id}` is not installed")));
+        return Err(Error::Request(format!("`{id}` is not installed")));
     };
     remove_element(profile, &name)?;
     let mut hist = history(profile);
@@ -818,11 +818,11 @@ pub fn app_install_command(profile: &Path, rev: &str, attr: &str, impure: bool) 
 /// Install `attr` from the verified index. Unfree or insecure packages need `confirmed`.
 pub fn install_app(index: &AppsIndex, attr: &str, confirmed: bool, profile: &Path, progress: &mut dyn FnMut(Progress)) -> Result<()> {
     if !valid_attr(attr) {
-        return Err(Error::Submission(format!("`{attr}` is not a package name")));
+        return Err(Error::Request(format!("`{attr}` is not a package name")));
     }
-    let app = index.apps.iter().find(|a| a.attr == attr).ok_or_else(|| Error::Submission(format!("`{attr}` is not in the app index")))?;
+    let app = index.apps.iter().find(|a| a.attr == attr).ok_or_else(|| Error::Request(format!("`{attr}` is not in the app index")))?;
     if (app.unfree || app.insecure) && !confirmed {
-        return Err(Error::Submission(format!(
+        return Err(Error::Request(format!(
             "`{attr}` {}; confirm to install it",
             if app.unfree { "is not free software" } else { "has known security problems" }
         )));
@@ -884,6 +884,6 @@ pub fn uninstall_app(attr: &str, profile: &Path) -> Result<()> {
         .into_iter()
         .find(|a| a.get("attr").and_then(Value::as_str) == Some(attr))
         .and_then(|a| a.get("element").and_then(Value::as_str).map(str::to_string))
-        .ok_or_else(|| Error::Submission(format!("`{attr}` is not installed")))?;
+        .ok_or_else(|| Error::Request(format!("`{attr}` is not installed")))?;
     remove_element(profile, &el)
 }

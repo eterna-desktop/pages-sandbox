@@ -194,7 +194,7 @@ fn run(cli: Cli) -> Result<()> {
             }
             let entry = store.resolve(id, now)?;
             if let Some(why) = client::incompatible(&entry, client::running_eterna(std::path::Path::new("/etc/eterna/release.json")).as_deref()) {
-                return Err(Error::Submission(why));
+                return Err(Error::Request(why));
             }
             client::install_with(&entry, &profile, &mut |p| print_progress("plugins.progress", serde_json::to_value(&p).unwrap_or_default()))?;
             println!("installed {} {} ({})", entry.id, entry.version, entry.store_path);

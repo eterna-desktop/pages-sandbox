@@ -31,6 +31,9 @@ pub enum Error {
     Mismatch(String),
     /// A submission (`plugins/<id>.toml`, `channels/<c>.toml`) is wrong.
     Submission(String),
+    /// A client request cannot be done: not in the catalog, not installed, needs confirming,
+    /// incompatible with this system. The message is meant for the user as it is.
+    Request(String),
     /// Size cap exceeded.
     TooLarge { bytes: u64, max: u64 },
     /// A download failed (no answer, an HTTP error); the opposite of an answer that was refused.
@@ -68,6 +71,7 @@ impl fmt::Display for Error {
             Error::BadKey(m) => write!(f, "bad key: {m}"),
             Error::Mismatch(m) => write!(f, "mismatch: {m}"),
             Error::Submission(m) => write!(f, "bad submission: {m}"),
+            Error::Request(m) => write!(f, "{m}"),
             Error::TooLarge { bytes, max } => write!(f, "{bytes} bytes exceeds the cap of {max}"),
             Error::Network(m) => write!(f, "network: {m}"),
             Error::Command(m) => write!(f, "command failed: {m}"),

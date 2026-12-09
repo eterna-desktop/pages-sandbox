@@ -38,13 +38,13 @@ pub fn error_kind(e: &Error) -> &'static str {
         Error::Expired { .. } => "stale",
         Error::Network(_) => "network",
         Error::Command(_) | Error::Mismatch(_) => "refused",
-        Error::Submission(_) => "request",
+        Error::Submission(_) | Error::Request(_) => "request",
         _ => "invalid",
     }
 }
 
 fn param<'a>(params: &'a Value, key: &str) -> Result<&'a str> {
-    params.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| Error::Submission(format!("`{key}` is required")))
+    params.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| Error::Request(format!("`{key}` is required")))
 }
 
 impl Service {
@@ -142,7 +142,7 @@ impl Service {
                 let (cat, _) = self.catalog()?;
                 let installed = client::installed(&self.profile);
                 let running = client::running_eterna(&self.release_file);
-                let e = cat.plugins.iter().find(|e| e.id == id).ok_or_else(|| Error::Submission(format!("`{id}` is not in the catalog")))?;
+                let e = cat.plugins.iter().find(|e| e.id == id).ok_or_else(|| Error::Request(format!("`{id}` is not in the catalog")))?;
                 Ok(self.entry_view(e, &installed, running.as_deref()))
             }
             "store.search" => {
@@ -175,7 +175,7 @@ impl Service {
                 let id = param(params, "id")?.to_string();
                 let entry = self.store()?.resolve(&id, now)?;
                 if let Some(why) = client::incompatible(&entry, client::running_eterna(&self.release_file).as_deref()) {
-                    return Err(Error::Submission(why));
+                    return Err(Error::Request(why));
                 }
                 let r = client::install_with(&entry, &self.profile, &mut |p| {
                     let mut d = serde_json::to_value(&p).expect("progress serialises");
@@ -212,7 +212,7 @@ impl Service {
             "store.apps.detail" => {
                 let attr = param(params, "attr")?.to_string();
                 let index = self.apps()?.ok_or_else(|| Error::Network("no app index cached: refresh first".into()))?;
-                let app = index.apps.iter().find(|a| a.attr == attr).ok_or_else(|| Error::Submission(format!("`{attr}` is not in the app index")))?;
+                let app = index.apps.iter().find(|a| a.attr == attr).ok_or_else(|| Error::Request(format!("`{attr}` is not in the app index")))?;
                 let mut v = serde_json::to_value(app).expect("app serialises");
                 v["nixpkgsRev"] = json!(index.nixpkgs_rev);
                 Ok(v)
@@ -239,7 +239,7 @@ impl Service {
                 Ok(json!({ "attr": attr }))
             }
             "apps.list" => Ok(json!({ "apps": client::installed_apps(&self.apps_profile)? })),
-            _ => Err(Error::Submission(format!("unknown method `{method}`"))),
+            _ => Err(Error::Request(format!("unknown method `{method}`"))),
         }
     }
 
