@@ -1,0 +1,5 @@
+id = "eterna.example"
+repo = "eterna-desktop/pages-sandbox"
+rev = "53f9082686aef3c72db78890b9f0f96e5c186f25"
+tier = "official"
+channels = ["stable"]

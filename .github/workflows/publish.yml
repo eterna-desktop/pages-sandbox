@@ -1,0 +1,243 @@
+# Build, sign and publish the plugin site (07-plugins/12-catalog-hosting).
+#
+# One pipeline, two profiles, chosen by the repository variable PROFILE (dev or release):
+#   dev     the site is the workflow artifact `site-dev` (retention 14 days); no Pages
+#   release the site becomes the single orphan commit on `gh-pages` and is deployed to Pages
+#
+# Repository variables: PROFILE, CACHE_PUBLIC_KEY (the Nix public key line), CATALOG_KEYS (the
+# key-list JSON of docs/plugins/hosting.md section 4), and optionally PUBLISH_ENVIRONMENT.
+# Secrets: CACHE_SIGNING_KEY and CATALOG_SIGNING_KEY, read by the `publish` job and by nothing else.
+name: publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "dev or release; must match the repository variable PROFILE (empty: use it)"
+        type: string
+        default: ""
+      dry_run:
+        description: "Build and assemble an unsigned tree; no signing key, no deploy"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["plugins/**", "channels/**", "featured.json", "tool/**", ".github/workflows/publish.yml"]
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    # The nightly run only happens where the repository opts in (NIGHTLY=true).
+    if: github.event_name != 'schedule' || vars.NIGHTLY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve profile
+        env:
+          PROFILE: ${{ vars.PROFILE }}
+        run: scripts/profile.sh "${{ inputs.profile }}"
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            sandbox = true
+      - name: Build the tool
+        run: |
+          nix build ./tool -o "$RUNNER_TEMP/tool"
+          echo "$RUNNER_TEMP/tool/bin" >> "$GITHUB_PATH"
+      - name: Validate the submissions
+        run: eterna-catalog validate .
+      - name: Fetch the live catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/live-site.sh "$RUNNER_TEMP/live" --catalog-only
+      # In dev only, the plugin repositories are private: the build gets a read-only token for
+      # them. The same file in a release repository never reaches this step (PROFILE is release).
+      - name: Build the plugins (dev, with the read token)
+        if: env.PROFILE == 'dev'
+        env:
+          DEV_READ_TOKEN: ${{ secrets.DEV_READ_TOKEN }}
+        run: |
+          prev=()
+          [ ! -f "$RUNNER_TEMP/live/catalog/$CHANNEL.json" ] || prev=(--previous "$RUNNER_TEMP/live/catalog/$CHANNEL.json")
+          NIX_CONFIG="access-tokens = github.com=$DEV_READ_TOKEN" \
+            eterna-catalog build . --channel "$CHANNEL" --out build "${prev[@]}"
+      - name: Build the plugins (release, no secrets)
+        if: env.PROFILE == 'release'
+        run: |
+          prev=()
+          [ ! -f "$RUNNER_TEMP/live/catalog/$CHANNEL.json" ] || prev=(--previous "$RUNNER_TEMP/live/catalog/$CHANNEL.json")
+          eterna-catalog build . --channel "$CHANNEL" --out build "${prev[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build
+          path: build
+          retention-days: 2
+          if-no-files-found: error
+
+  # A dry run signs nothing and deploys nothing: it proves the tree assembles.
+  dry-run:
+    needs: build
+    if: inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - run: |
+          nix build ./tool -o "$RUNNER_TEMP/tool"
+          echo "$RUNNER_TEMP/tool/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+          path: build
+      - name: Assemble the unsigned tree
+        run: |
+          eterna-catalog verify-build build
+          scripts/assemble-site.sh build site
+          cp build/record.json site/record.json
+          # No catalog exists in a dry run, so prune would drop everything; only the size guard applies.
+          size=$(du -sb site | cut -f1)
+          echo "site is $size bytes"
+          [ "$size" -le 900000000 ] || { echo "site exceeds 900 MB" >&2; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-dryrun
+          path: site
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: "!inputs.dry_run && github.ref == 'refs/heads/main'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Empty for the dev repository and the sandbox; `release` for the public catalog repository.
+    environment: ${{ vars.PUBLISH_ENVIRONMENT }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Resolve profile
+        env:
+          PROFILE: ${{ vars.PROFILE }}
+        run: scripts/profile.sh "${{ inputs.profile }}"
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Build the tool
+        run: |
+          nix build ./tool -o "$RUNNER_TEMP/tool"
+          echo "$RUNNER_TEMP/tool/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+          path: build
+      # No plugin code runs here: the build is data, re-hashed before anything is signed.
+      - name: Verify the build
+        run: eterna-catalog verify-build build
+      - name: Fetch the live site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$PROFILE" = release ]; then git fetch --quiet --depth 1 origin gh-pages || true; fi
+          scripts/live-site.sh site
+      - name: Sign, generate the catalog, prune, verify
+        env:
+          CACHE_SIGNING_KEY: ${{ secrets.CACHE_SIGNING_KEY }}
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+          CACHE_PUBLIC_KEY: ${{ vars.CACHE_PUBLIC_KEY }}
+          CATALOG_KEYS: ${{ vars.CATALOG_KEYS }}
+        run: |
+          umask 077
+          keys=$(mktemp -d)
+          trap 'rm -rf "$keys"' EXIT
+          printf '%s\n' "$CACHE_SIGNING_KEY" > "$keys/cache.sec"
+          printf '%s\n' "$CATALOG_SIGNING_KEY" > "$keys/catalog.key"
+          printf '%s\n' "$CACHE_PUBLIC_KEY" > "$keys/cache.pub"
+          printf '%s\n' "$CATALOG_KEYS" > "$keys/catalog-keys.json"
+          scripts/assemble-site.sh build site "$keys/cache.sec"
+          eterna-catalog gen-catalog build --site site --channel "$CHANNEL" \
+            --featured featured.json --key "$keys/catalog.key"
+          eterna-catalog prune site --keep 3 --max-bytes 900000000
+          eterna-catalog verify site --catalog-key "$keys/catalog-keys.json" --cache-key "$keys/cache.pub"
+      - name: Site size
+        run: du -sh site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-${{ env.PROFILE }}
+          path: site
+          retention-days: ${{ env.PROFILE == 'dev' && 14 || 1 }}
+          if-no-files-found: error
+
+  # Release only. Holds no signing key: it moves the already signed site to gh-pages and Pages.
+  deploy:
+    needs: publish
+    if: vars.PROFILE == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-release
+          path: site
+      # One orphan commit, force-pushed: the repository never keeps the history of old nars
+      # (decision 36). Limited to the gh-pages branch.
+      - name: Commit the site to gh-pages
+        run: |
+          header=$(git config --get http.https://github.com/.extraheader)
+          origin=$(git remote get-url origin)
+          cd site
+          git init -q
+          git checkout -q --orphan gh-pages
+          git add -A
+          git -c user.name="Eterna" -c user.email="noreply@example.invalid" \
+            commit -q -m "Site for $GITHUB_SHA"
+          git remote add origin "$origin"
+          git config http.https://github.com/.extraheader "$header"
+          git push --force origin gh-pages
+          rm -rf .git
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
