@@ -45,6 +45,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      apps: ${{ steps.apps.outputs.present }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,6 +67,26 @@ jobs:
           echo "$RUNNER_TEMP/tool/bin" >> "$GITHUB_PATH"
       - name: Validate the submissions
         run: eterna-catalog validate .
+      # The nixpkgs app index source. Fetched here, where no key exists; the publish job only
+      # trims and signs it. The channel redirects to one release directory, and both files come
+      # from that directory so the revision always matches the package list.
+      - name: Fetch the nixpkgs app index source
+        id: apps
+        run: |
+          channel=$(sed -n 's/^appsChannel *= *"\(.*\)"[[:space:]]*$/\1/p' "channels/$CHANNEL.toml")
+          if [ -z "$channel" ]; then
+            echo "channels/$CHANNEL.toml has no appsChannel: no app index"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ $channel =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad appsChannel" >&2; exit 1; }
+          dir=$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "https://channels.nixos.org/$channel")
+          case $dir in https://releases.nixos.org/*) ;; *) echo "unexpected channel location: $dir" >&2; exit 1 ;; esac
+          mkdir -p apps-source
+          curl -fsSL --retry 3 "${dir%/}/git-revision" > apps-source/rev
+          [[ $(cat apps-source/rev) =~ ^[0-9a-f]{40}$ ]] || { echo "git-revision is not a 40-hex revision" >&2; exit 1; }
+          curl -fsSL --retry 3 -o apps-source/packages.json.br "${dir%/}/packages.json.br"
+          echo "present=true" >> "$GITHUB_OUTPUT"
       - name: Fetch the live catalog
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,6 +112,13 @@ jobs:
         with:
           name: build
           path: build
+          retention-days: 2
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.apps.outputs.present == 'true'
+        with:
+          name: apps-source
+          path: apps-source
           retention-days: 2
           if-no-files-found: error
 
@@ -162,6 +191,11 @@ jobs:
         with:
           name: build
           path: build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.build.outputs.apps == 'true'
+        with:
+          name: apps-source
+          path: apps-source
       # No plugin code runs here: the build is data, re-hashed before anything is signed.
       - name: Verify the build
         run: eterna-catalog verify-build build
@@ -188,6 +222,11 @@ jobs:
           scripts/assemble-site.sh build site "$keys/cache.sec"
           eterna-catalog gen-catalog build --site site --channel "$CHANNEL" \
             --featured featured.json --key "$keys/catalog.key"
+          # The app index: unchanged (no write) when the live one is already for this revision.
+          if [ -f apps-source/packages.json.br ]; then
+            eterna-catalog apps-index apps-source/packages.json.br --rev "$(cat apps-source/rev)" \
+              --key "$keys/catalog.key" --out site
+          fi
           eterna-catalog prune site --keep 3 --max-bytes 900000000
           eterna-catalog verify site --catalog-key "$keys/catalog-keys.json" --cache-key "$keys/cache.pub"
       - name: Site size
