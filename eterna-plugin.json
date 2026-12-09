@@ -1,16 +1,25 @@
 {
   "id": "eterna.example",
   "name": "Sandbox example",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "apiVersion": 3,
   "runtime": "qml",
   "author": "Sandbox",
   "license": "Apache-2.0",
   "summary": "A dummy plugin that exists only to prove the sandbox pipeline.",
-  "description": ["Does nothing."],
+  "description": [
+    "Does nothing."
+  ],
   "category": "workflow",
   "keywords": "sandbox dummy",
-  "requires": { "eterna": ">=1.0" },
-  "permissions": {},
-  "app": { "id": "sandbox.Example", "entry": "qml/Main.qml" }
+  "requires": {
+    "eterna": ">=1.0"
+  },
+  "permissions": {
+    "network": "A sandbox test of the permission report"
+  },
+  "app": {
+    "id": "sandbox.Example",
+    "entry": "qml/Main.qml"
+  }
 }
