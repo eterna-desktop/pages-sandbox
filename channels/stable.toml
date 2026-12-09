@@ -1,3 +1,4 @@
 name = "stable"
 nixpkgs = "github:NixOS/nixpkgs/b7c2ada94fe99c15b0dbcf4d11fd7850b957a436"
 appsChannel = "nixos-unstable"
+# validate workflow test
