@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "channel": "stable",
+      "id": "eterna.example",
+      "version": "0.2.0",
+      "storePath": "/nix/store/8zkhk2d2vqzpa0wmnifxbwa15fj2axlk-eterna-plugin-eterna.example-0.2.0",
+      "sequence": 2
+    },
+    {
+      "channel": "stable",
+      "id": "eterna.example",
+      "version": "0.3.0",
+      "storePath": "/nix/store/z3dnj25fax4i8nsz3ccqvvs2w56mvv40-eterna-plugin-eterna.example-0.3.0",
+      "sequence": 5
+    },
+    {
+      "channel": "stable",
+      "id": "eterna.example",
+      "version": "0.4.0",
+      "storePath": "/nix/store/wrdf70km4dvzp6kydb2zh0599ca1pjwl-eterna-plugin-eterna.example-0.4.0",
+      "sequence": 6
+    }
+  ]
+}

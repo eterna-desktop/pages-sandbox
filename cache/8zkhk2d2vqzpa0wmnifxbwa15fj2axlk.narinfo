@@ -1,0 +1,10 @@
+StorePath: /nix/store/8zkhk2d2vqzpa0wmnifxbwa15fj2axlk-eterna-plugin-eterna.example-0.2.0
+URL: nar/0plkf1lslzjvdjmb5pm7d57y2qmb2chylrgfsmr457hpbrr7h1wj.nar.zst
+Compression: zstd
+FileHash: sha256:0plkf1lslzjvdjmb5pm7d57y2qmb2chylrgfsmr457hpbrr7h1wj
+FileSize: 584
+NarHash: sha256:0dhrfsqyrn0nidjds86niikg1zknb6lnx82pd1kx5843n416bc1r
+NarSize: 1960
+References: 
+Deriver: grabpwk66wymah1c7b61spiz8v805s2j-eterna-plugin-eterna.example-0.2.0.drv
+Sig: sandbox-cache-1:rx2tmE3beTXUNOCjG0uGlfwJ6JQGl+Y4mtKE+tBKa7BpVDR4PnovZLf7kzJa/Dz1t43DsNOSfaDv1fc23TR3BA==
